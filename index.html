@@ -1,1 +1,700 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <title>コミックマーケット109 デジタルフロアマップ</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --danger: #dc2626;
+      --admin: #d97706;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --border: #cbd5e1;
+    }
 
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* ヘッダー */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 20;
+    }
+    .title-area h1 { font-size: 1.05rem; font-weight: 700; }
+    .title-area .sub-info { font-size: 0.78rem; color: #64748b; }
+
+    .controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    button {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-admin { background: var(--admin); color: #fff; border-color: var(--admin); }
+    .btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+
+    /* 日程タブ＆検索バー */
+    .toolbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 15;
+    }
+    .day-tabs { display: flex; gap: 4px; }
+    .day-tab {
+      padding: 6px 14px;
+      border-radius: 20px;
+      background: #e2e8f0;
+      border: none;
+      color: #334155;
+    }
+    .day-tab.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .search-box {
+      flex: 1;
+      min-width: 180px;
+      max-width: 300px;
+    }
+    .search-box input {
+      width: 100%;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+
+    /* 管理者パネル */
+    #adminPanel {
+      display: none;
+      background: #fffbeb;
+      border-bottom: 2px solid var(--admin);
+      padding: 8px 14px;
+      font-size: 0.82rem;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+    body.is-admin #adminPanel { display: flex; }
+
+    /* メインビューポート（マップ＋リスト） */
+    .workspace {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* マップコンテナ */
+    .map-viewport {
+      flex: 1;
+      overflow: auto;
+      background: #cbd5e1;
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 20px;
+      touch-action: pan-x pan-y pinch-zoom;
+    }
+    .map-canvas {
+      position: relative;
+      display: inline-block;
+      background: #fff;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+      min-width: 600px;
+      max-width: 100%;
+      user-select: none;
+    }
+    .map-canvas img {
+      display: block;
+      width: 100%;
+      height: auto;
+      pointer-events: none;
+    }
+
+    /* ブースピン */
+    .booth-pin {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      background: #ef4444;
+      color: #fff;
+      padding: 3px 7px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      cursor: pointer;
+      border: 1.5px solid #fff;
+      z-index: 5;
+    }
+    .booth-pin::after {
+      content: "";
+      position: absolute;
+      bottom: -5px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 5px 5px 0;
+      border-style: solid;
+      border-color: #ef4444 transparent transparent;
+    }
+    .booth-pin.visited { background: #64748b; }
+    .booth-pin.visited::after { border-top-color: #64748b; }
+    .booth-pin.highlight {
+      background: #10b981;
+      transform: translate(-50%, -100%) scale(1.2);
+      z-index: 10;
+    }
+
+    /* サイドパネル（ブース一覧） */
+    .sidebar {
+      width: 300px;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sidebar-header {
+      padding: 10px 12px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      border-bottom: 1px solid var(--border);
+      background: #f1f5f9;
+    }
+    .booth-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .booth-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .booth-card:hover { border-color: var(--primary); }
+    .booth-card-top {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 0.85rem;
+    }
+    .booth-space { color: var(--primary); }
+    .booth-meta { font-size: 0.76rem; color: #475569; margin-top: 4px; }
+
+    /* スマホレイアウト調整 */
+    @media (max-width: 768px) {
+      .workspace { flex-direction: column; }
+      .sidebar {
+        width: 100%;
+        height: 36%;
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+      .map-canvas { min-width: 100%; }
+    }
+
+    /* モーダル */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 420px;
+      padding: 18px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+    .modal h2 { font-size: 1.05rem; margin-bottom: 12px; }
+    .form-group { margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px; }
+    .form-group input, .form-group textarea, .form-group select {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="title-area">
+    <h1 id="eventTitle">コミックマーケット109 フロアマップ</h1>
+    <div class="sub-info" id="dayDateDisplay">開催日: 読み込み中...</div>
+  </div>
+  <div class="controls">
+    <button id="toggleAdminBtn" onclick="toggleAdminMode()">🔒 管理者モード切替</button>
+  </div>
+</header>
+
+<div id="adminPanel">
+  <div><strong>🛠 管理者モード中：</strong>マップをタップしてブース新規登録</div>
+  <div class="controls">
+    <button onclick="openMapSettingsModal()">🗺 日程・マップ画像設定</button>
+    <button class="btn-primary" onclick="exportJSON()">💾 GitHub用JSON書出</button>
+    <button onclick="document.getElementById('importFile').click()">📂 JSON読込</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)" />
+  </div>
+</div>
+
+<div class="toolbar">
+  <div class="day-tabs" id="dayTabs"></div>
+  <div class="search-box">
+    <input type="text" id="searchInput" placeholder="サークル名・スペース番号で検索..." oninput="renderAll()" />
+  </div>
+</div>
+
+<div class="workspace">
+  <div class="map-viewport" id="mapViewport">
+    <div class="map-canvas" id="mapCanvas" onclick="handleMapClick(event)">
+      <img id="mapImage" src="" alt="フロアマップ画像" />
+      <div id="pinsLayer"></div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sidebar-header" id="sidebarCount">登録ブース一覧 (0件)</div>
+    <div class="booth-list" id="boothList"></div>
+  </aside>
+</div>
+
+<!-- ブース登録・編集モーダル -->
+<div class="modal-backdrop" id="boothModal">
+  <div class="modal">
+    <h2 id="boothModalTitle">ブース情報</h2>
+    <input type="hidden" id="editBoothId" />
+    <input type="hidden" id="editBoothX" />
+    <input type="hidden" id="editBoothY" />
+
+    <div class="form-group">
+      <label>スペース番号（例: 東1 A-01a）</label>
+      <input type="text" id="boothSpace" placeholder="東1 A-01a" />
+    </div>
+    <div class="form-group">
+      <label>サークル名 / 出展者名</label>
+      <input type="text" id="boothName" placeholder="サークル名を入力" />
+    </div>
+    <div class="form-group">
+      <label>ジャンル / 頒布物メモ</label>
+      <textarea id="boothMemo" rows="3" placeholder="新刊セット、委託情報など"></textarea>
+    </div>
+    <div class="form-group">
+      <label>チェック状態（閲覧端末ごとに保存）</label>
+      <select id="boothVisited">
+        <option value="false">未訪問</option>
+        <option value="true">訪問済み</option>
+      </select>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn-danger" id="deleteBoothBtn" onclick="deleteBooth()" style="margin-right:auto; display:none;">削除</button>
+      <button type="button" onclick="closeModal('boothModal')">キャンセル</button>
+      <button type="button" class="btn-primary" id="saveBoothBtn" onclick="saveBooth()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 日程・マップ画像設定モーダル -->
+<div class="modal-backdrop" id="mapSettingsModal">
+  <div class="modal">
+    <h2>日程・マップ画像設定</h2>
+    <div class="form-group">
+      <label>表示ラベル（例: 1日目）</label>
+      <input type="text" id="settingDayLabel" />
+    </div>
+    <div class="form-group">
+      <label>開催年月日（例: 2026年12月30日）</label>
+      <input type="date" id="settingDayDate" />
+    </div>
+    <div class="form-group">
+      <label>マップ画像URL（相対パスまたは外部URL）</label>
+      <input type="text" id="settingImageUrl" placeholder="images/c109_day1.png" />
+    </div>
+    <div class="form-group">
+      <label>またはローカル画像を選択して埋め込み</label>
+      <input type="file" accept="image/*" onchange="handleLocalImageUpload(event)" />
+    </div>
+    <div class="modal-actions">
+      <button type="button" onclick="closeModal('mapSettingsModal')">閉じる</button>
+      <button type="button" class="btn-primary" onclick="saveMapSettings()">反映する</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 初期パスワード（運用時に変更してください）
+  const ADMIN_PASSWORD = "c109admin";
+  const STORAGE_KEY = "c109_floormap_data_v1";
+  const VISITED_KEY = "c109_visited_booths_v1";
+
+  let isAdmin = false;
+  let currentDayIndex = 0;
+  let appData = {
+    eventTitle: "コミックマーケット109 デジタルフロアマップ",
+    days: [
+      {
+        id: "day1",
+        label: "1日目",
+        date: "2026-12-30",
+        imageUrl: generatePlaceholderMap("コミックマーケット109 - 1日目 (東・西・南展示棟)"),
+        booths: []
+      },
+      {
+        id: "day2",
+        label: "2日目",
+        date: "2026-12-31",
+        imageUrl: generatePlaceholderMap("コミックマーケット109 - 2日目 (東・西・南展示棟)"),
+        booths: []
+      },
+      {
+        id: "day3",
+        label: "3日目",
+        date: "2027-01-01",
+        imageUrl: generatePlaceholderMap("コミックマーケット109 - 3日目 (企業・コスプレ・同人)"),
+        booths: []
+      }
+    ]
+  };
+
+  // デモ用の初期SVGマップ生成（自作・引用画像を設定するまでの仮マップ）
+  function generatePlaceholderMap(title) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700">
+      <rect width="1000" height="700" fill="#f1f5f9"/>
+      <rect x="40" y="60" width="280" height="240" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+      <text x="180" y="185" font-size="22" font-family="sans-serif" text-anchor="middle" fill="#1e3a8a">東1・2・3ホール</text>
+      <rect x="360" y="60" width="280" height="240" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+      <text x="500" y="185" font-size="22" font-family="sans-serif" text-anchor="middle" fill="#1e3a8a">東4・5・6ホール</text>
+      <rect x="680" y="60" width="280" height="240" fill="#e0e7ff" stroke="#4f46e5" stroke-width="3"/>
+      <text x="820" y="185" font-size="22" font-family="sans-serif" text-anchor="middle" fill="#312e81">東7・8ホール</text>
+      <rect x="40" y="360" width="420" height="260" fill="#dcfce7" stroke="#16a34a" stroke-width="3"/>
+      <text x="250" y="495" font-size="22" font-family="sans-serif" text-anchor="middle" fill="#14532d">西1・2・3・4ホール</text>
+      <rect x="520" y="360" width="440" height="260" fill="#fef3c7" stroke="#d97706" stroke-width="3"/>
+      <text x="740" y="495" font-size="22" font-family="sans-serif" text-anchor="middle" fill="#78350f">南1・2・3・4ホール</text>
+      <text x="500" y="35" font-size="20" font-weight="bold" font-family="sans-serif" text-anchor="middle" fill="#0f172a">${title}</text>
+    </svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  // 初期化：GitHub上の map_data.json を優先読み込みし、ローカル編集中データがあればマージ
+  async function init() {
+    try {
+      const res = await fetch("./map_data.json?t=" + Date.now());
+      if (res.ok) {
+        appData = await res.json();
+      }
+    } catch (e) {
+      console.log("外部JSON未検出のため初期データを使用します");
+    }
+
+    const savedLocal = localStorage.getItem(STORAGE_KEY);
+    if (savedLocal) {
+      try {
+        appData = JSON.parse(savedLocal);
+      } catch (e) {}
+    }
+    renderAll();
+  }
+
+  // 管理者モード切り替え
+  function toggleAdminMode() {
+    if (isAdmin) {
+      isAdmin = false;
+      document.body.classList.remove("is-admin");
+      document.getElementById("toggleAdminBtn").textContent = "🔒 管理者モード切替";
+      document.getElementById("toggleAdminBtn").classList.remove("btn-admin");
+    } else {
+      const input = prompt("管理者パスワードを入力してください（初期値: c109admin）:");
+      if (input === ADMIN_PASSWORD) {
+        isAdmin = true;
+        document.body.classList.add("is-admin");
+        document.getElementById("toggleAdminBtn").textContent = "🔓 閲覧モードへ戻る";
+        document.getElementById("toggleAdminBtn").classList.add("btn-admin");
+      } else if (input !== null) {
+        alert("パスワードが違います。");
+      }
+    }
+    renderAll();
+  }
+
+  // 全体再描画
+  function renderAll() {
+    const day = appData.days[currentDayIndex];
+    document.getElementById("eventTitle").textContent = appData.eventTitle;
+    document.getElementById("dayDateDisplay").textContent = `開催日: ${day.date}（${day.label}）`;
+    document.getElementById("mapImage").src = day.imageUrl;
+
+    // 日程タブ描画
+    const tabsEl = document.getElementById("dayTabs");
+    tabsEl.innerHTML = "";
+    appData.days.forEach((d, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "day-tab" + (idx === currentDayIndex ? " active" : "");
+      btn.textContent = `${d.label} (${d.date.slice(5)})`;
+      btn.onclick = () => { currentDayIndex = idx; renderAll(); };
+      tabsEl.appendChild(btn);
+    });
+
+    // 検索フィルタ
+    const keyword = document.getElementById("searchInput").value.trim().toLowerCase();
+    const visitedMap = JSON.parse(localStorage.getItem(VISITED_KEY) || "{}");
+
+    const filteredBooths = day.booths.filter(b =>
+      b.space.toLowerCase().includes(keyword) ||
+      b.name.toLowerCase().includes(keyword) ||
+      (b.memo && b.memo.toLowerCase().includes(keyword))
+    );
+
+    // ピン描画
+    const pinsLayer = document.getElementById("pinsLayer");
+    pinsLayer.innerHTML = "";
+    filteredBooths.forEach(booth => {
+      const pin = document.createElement("div");
+      pin.className = "booth-pin" + (visitedMap[booth.id] ? " visited" : "");
+      pin.style.left = booth.x + "%";
+      pin.style.top = booth.y + "%";
+      pin.textContent = booth.space;
+      pin.onclick = (e) => {
+        e.stopPropagation();
+        openBoothModal(booth);
+      };
+      pinsLayer.appendChild(pin);
+    });
+
+    // サイドバーリスト描画
+    const listEl = document.getElementById("boothList");
+    listEl.innerHTML = "";
+    document.getElementById("sidebarCount").textContent = `登録ブース一覧 (${filteredBooths.length}件)`;
+
+    filteredBooths.forEach(booth => {
+      const card = document.createElement("div");
+      card.className = "booth-card";
+      card.innerHTML = `
+        <div class="booth-card-top">
+          <span class="booth-space">${escapeHtml(booth.space)}</span>
+          <span>${visitedMap[booth.id] ? "✅ 訪問済" : "📍 未訪問"}</span>
+        </div>
+        <div style="font-weight:600; margin-top:2px;">${escapeHtml(booth.name)}</div>
+        <div class="booth-meta">${escapeHtml(booth.memo || "")}</div>
+      `;
+      card.onclick = () => openBoothModal(booth);
+      listEl.appendChild(card);
+    });
+  }
+
+  // マップクリック（管理者モード時のみ新規ブース追加）
+  function handleMapClick(e) {
+    if (!isAdmin) return;
+    const canvas = document.getElementById("mapCanvas");
+    const rect = canvas.getBoundingClientRect();
+    const xPercent = ((e.clientX - rect.left) / rect.width * 100).toFixed(2);
+    const yPercent = ((e.clientY - rect.top) / rect.height * 100).toFixed(2);
+
+    openBoothModal(null, xPercent, yPercent);
+  }
+
+  // ブース詳細・編集モーダル表示
+  function openBoothModal(booth = null, x = 50, y = 50) {
+    const visitedMap = JSON.parse(localStorage.getItem(VISITED_KEY) || "{}");
+    const isNew = !booth;
+
+    document.getElementById("boothModalTitle").textContent = isNew
+      ? "新規ブース登録"
+      : (isAdmin ? "ブース編集（管理者）" : "ブース詳細");
+
+    document.getElementById("editBoothId").value = isNew ? "" : booth.id;
+    document.getElementById("editBoothX").value = isNew ? x : booth.x;
+    document.getElementById("editBoothY").value = isNew ? y : booth.y;
+    document.getElementById("boothSpace").value = isNew ? "" : booth.space;
+    document.getElementById("boothName").value = isNew ? "" : booth.name;
+    document.getElementById("boothMemo").value = isNew ? "" : (booth.memo || "");
+    document.getElementById("boothVisited").value = (!isNew && visitedMap[booth.id]) ? "true" : "false";
+
+    // 閲覧モード時はテキスト入力をロック（訪問済みチェックのみ変更可能）
+    document.getElementById("boothSpace").disabled = !isAdmin;
+    document.getElementById("boothName").disabled = !isAdmin;
+    document.getElementById("boothMemo").disabled = !isAdmin;
+    document.getElementById("deleteBoothBtn").style.display = (!isNew && isAdmin) ? "inline-block" : "none";
+
+    document.getElementById("boothModal").classList.add("open");
+  }
+
+  // ブース保存
+  function saveBooth() {
+    const id = document.getElementById("editBoothId").value || ("booth_" + Date.now());
+    const visitedVal = document.getElementById("boothVisited").value === "true";
+
+    // 訪問状態は閲覧者個別のlocalStorageに保存
+    const visitedMap = JSON.parse(localStorage.getItem(VISITED_KEY) || "{}");
+    visitedMap[id] = visitedVal;
+    localStorage.setItem(VISITED_KEY, JSON.stringify(visitedMap));
+
+    // 管理者モードなら本体データも更新
+    if (isAdmin) {
+      const space = document.getElementById("boothSpace").value.trim();
+      const name = document.getElementById("boothName").value.trim();
+      if (!space || !name) {
+        alert("スペース番号とサークル名は必須です。");
+        return;
+      }
+      const boothObj = {
+        id,
+        x: parseFloat(document.getElementById("editBoothX").value),
+        y: parseFloat(document.getElementById("editBoothY").value),
+        space,
+        name,
+        memo: document.getElementById("boothMemo").value.trim()
+      };
+
+      const booths = appData.days[currentDayIndex].booths;
+      const idx = booths.findIndex(b => b.id === id);
+      if (idx >= 0) booths[idx] = boothObj;
+      else booths.push(boothObj);
+
+      persistLocalData();
+    }
+
+    closeModal("boothModal");
+    renderAll();
+  }
+
+  // ブース削除
+  function deleteBooth() {
+    if (!isAdmin) return;
+    if (!confirm("このブースを削除しますか？")) return;
+    const id = document.getElementById("editBoothId").value;
+    const day = appData.days[currentDayIndex];
+    day.booths = day.booths.filter(b => b.id !== id);
+    persistLocalData();
+    closeModal("boothModal");
+    renderAll();
+  }
+
+  // 日程・画像設定モーダル
+  function openMapSettingsModal() {
+    const day = appData.days[currentDayIndex];
+    document.getElementById("settingDayLabel").value = day.label;
+    document.getElementById("settingDayDate").value = day.date;
+    document.getElementById("settingImageUrl").value = day.imageUrl.startsWith("data:") ? "" : day.imageUrl;
+    document.getElementById("mapSettingsModal").classList.add("open");
+  }
+
+  function handleLocalImageUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      document.getElementById("settingImageUrl").value = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function saveMapSettings() {
+    const day = appData.days[currentDayIndex];
+    day.label = document.getElementById("settingDayLabel").value.trim() || day.label;
+    day.date = document.getElementById("settingDayDate").value || day.date;
+    const newUrl = document.getElementById("settingImageUrl").value.trim();
+    if (newUrl) day.imageUrl = newUrl;
+
+    persistLocalData();
+    closeModal("mapSettingsModal");
+    renderAll();
+  }
+
+  function persistLocalData() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+  }
+
+  // GitHub公開用JSONダウンロード
+  function exportJSON() {
+    const blob = new Blob([JSON.stringify(appData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "map_data.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // JSONインポート
+  function importJSON(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        appData = JSON.parse(reader.result);
+        persistLocalData();
+        renderAll();
+        alert("データを読み込みました。");
+      } catch (err) {
+        alert("JSONの形式が正しくありません。");
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.remove("open");
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  init();
+</script>
+</body>
+</html>
